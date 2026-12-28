@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+  <meta property="og:title" content="Someone has a thank-you for you" />
+  <meta property="og:description" content="Tap to open your gift" />
+  <title>Someone has a thank-you for you</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>" />
+  <link rel="stylesheet" href="./style.css?v=my7o79l4" />
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="vignette" aria-hidden="true"></div>
+  <div id="flash" aria-hidden="true"></div>
+
+  <!-- Progress dashes (top left, shown after first tap) -->
+  <div id="progress" class="hidden" aria-hidden="true">
+    <span class="dash"></span>
+    <span class="dash"></span>
+    <span class="dash"></span>
+    <span class="dash"></span>
+    <span class="dash"></span>
+  </div>
+
+  <!-- Sound toggle (top right, shown after first tap) -->
+  <button id="sound-btn" class="hidden" type="button" aria-label="Toggle sound">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"></polygon>
+      <path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7"></path>
+      <path class="wave" d="M18.8 5.5a9.5 9.5 0 0 1 0 13"></path>
+      <line class="mute-x" x1="16" y1="9" x2="22" y2="15"></line>
+      <line class="mute-x" x1="22" y1="9" x2="16" y2="15"></line>
+    </svg>
+  </button>
+
+  <!-- Caption pill -->
+  <div id="caption" class="hidden" role="status" aria-live="polite"></div>
+
+  <!-- Catch the heart pill -->
+  <div id="catch-pill" class="hidden">Tap the heart to catch it</div>
+
+  <!-- Full-screen tap button -->
+  <button id="tap-layer" class="hidden" type="button" aria-label="Continue">
+    <span class="tap-prompt">
+      <span class="pulse-dot"></span>
+      <span id="tap-label">Tap to continue</span>
+    </span>
+  </button>
+
+  <!-- Tap ripple container -->
+  <div id="ripples" aria-hidden="true"></div>
+
+  <!-- Intro screen -->
+  <section id="intro" class="hidden">
+    <button id="open-btn" type="button">
+      <span class="intro-sound">Best with your sound on</span>
+      <span class="intro-tap">
+        <span class="pulse-dot"></span>
+        <span>Tap to open your gift</span>
+      </span>
+    </button>
+  </section>
+
+  <!-- Letter card overlay (modern editorial ivory stationery with subtle scroll header & wax seal) -->
+  <section id="letter" class="hidden">
+    <div class="scroll-glow" aria-hidden="true"></div>
+    <div class="letter-card" id="letter-card">
+      <div class="letter-top-bar" aria-hidden="true">
+        <span class="bar-cap left"></span>
+        <span class="bar-wood"></span>
+        <span class="bar-cap right"></span>
+      </div>
+      <div class="letter-seal-badge" aria-hidden="true">❤</div>
+      <div class="letter-inner">
+        <div class="letter-head">A letter from <span id="letter-from"></span></div>
+        <div class="letter-rule"></div>
+        <div id="letter-body" class="selectable"></div>
+        <div class="letter-progress-track" aria-hidden="true"><div id="letter-progress"></div></div>
+      </div>
+    </div>
+    <div class="letter-tap">
+      <span class="pulse-dot"></span>
+      <span>Tap when you’ve read it</span>
+    </div>
+  </section>
+
+  <!-- Reply card overlay -->
+  <section id="reply" class="hidden">
+    <div class="reply-card">
+      <div class="grab-bar"></div>
+      <div class="heart-icon" aria-hidden="true">❤</div>
+      <div class="reply-eyebrow">FROM MY HEART</div>
+      <img id="reply-photo" class="hidden" alt="Photo of us" />
+      <div id="reply-body" class="selectable"></div>
+      <div id="reply-ps" class="hidden selectable"></div>
+      <div class="reply-links">
+        <button id="hug-btn" type="button" class="link-primary">Tap here to send a hug back ❤</button>
+        <button id="replay-btn" type="button" class="link-secondary">watch it again</button>
+      </div>
+    </div>
+    <div id="hug-burst" aria-hidden="true"></div>
+  </section>
+
+  <!-- Loading / Error status -->
+  <section id="status">
+    <div id="status-text">Wrapping your gift…</div>
+  </section>
+
+  <!-- Flat fallback (when 3D fails or unavailable) -->
+  <section id="flat-view" class="hidden">
+    <button id="flat-open" type="button">
+      <span class="flat-gift">🎁</span>
+      <span class="flat-tap">Tap to open your gift</span>
+    </button>
+  </section>
+
+  <script type="module" src="./app.js?v=my7o79l4"></script>
+</body>
+</html>
