@@ -8,3 +8,6 @@ Requirement.txt
 tools/faces.json
 tools/check-*.png
 .playwright-mcp/
+.vercel/
+
+.vercel

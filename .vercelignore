@@ -1,0 +1,14 @@
+node_modules
+inputs
+Assets
+keys.json
+links.txt
+people.csv
+Requirement.txt
+tools
+src
+.git
+.playwright-mcp
+README.md
+package.json
+package-lock.json
