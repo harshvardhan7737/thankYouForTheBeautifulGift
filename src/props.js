@@ -13,13 +13,22 @@ import {
 export function createProps(models, friendName = '', friendMessage = '') {
   const group = new THREE.Group();
 
-  // ----- CAT (ginger loaf + head + eyes + whiskers + tiny yellow umbrella) -----
+  // ----- CAT (ginger loaf + articulated swishing tail + head + eyes + whiskers + tiny yellow umbrella) -----
   const cat = new THREE.Group();
   const catMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
   const catBody = new THREE.Mesh(models.catBody, catMat);
   catBody.castShadow = true;
   catBody.receiveShadow = true;
   cat.add(catBody);
+
+  let catTail = null;
+  if (models.catTail) {
+    catTail = new THREE.Mesh(models.catTail, catMat);
+    catTail.position.set(-0.14, 0.055, 0.04);
+    catTail.castShadow = true;
+    cat.add(catTail);
+  }
+  let catExcited = 0;
 
   const catHead = new THREE.Group();
   catHead.position.set(0.17, 0.17, 0.01);
@@ -69,23 +78,66 @@ export function createProps(models, friendName = '', friendMessage = '') {
   catHead.add(closedEyes, openEyes);
   cat.add(catHead);
 
-  // Tiny yellow umbrella (#ffd35c) for cat during The Flood!
+  // Cute tilted 8-panel red & ivory striped miniature rain umbrella beside the cat!
   const umbrella = new THREE.Group();
-  const uShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.42, 8), new THREE.MeshStandardMaterial({ color: 0x8b5e34 }));
-  uShaft.position.y = 0.21;
+  const uWoodMat = new THREE.MeshStandardMaterial({ color: 0xb97c3e, roughness: 0.52 });
+  const uShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.44, 10), uWoodMat);
+  uShaft.position.y = 0.22;
+  const uCrook = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.0085, 8, 14, Math.PI), uWoodMat);
+  uCrook.position.set(0.025, 0.005, 0);
+  uCrook.rotation.z = Math.PI;
+  const uConeGeo = new THREE.ConeGeometry(0.25, 0.115, 8, 1, true);
+  const uNonIdx = uConeGeo.toNonIndexed();
+  const uPos = uNonIdx.attributes.position;
+  const uCols = new Float32Array(uPos.count * 3);
+  const uRed = [0.80, 0.18, 0.27];
+  const uIvory = [0.95, 0.89, 0.79];
+  for (let i = 0; i < uPos.count; i += 3) {
+    const tri = Math.floor(i / 3);
+    const c = tri % 2 === 0 ? uRed : uIvory;
+    for (let k = 0; k < 3; k++) {
+      uCols[(i + k) * 3] = c[0];
+      uCols[(i + k) * 3 + 1] = c[1];
+      uCols[(i + k) * 3 + 2] = c[2];
+    }
+  }
+  uNonIdx.setAttribute('color', new THREE.BufferAttribute(uCols, 3));
+  uNonIdx.computeVertexNormals();
   const uTop = new THREE.Mesh(
-    new THREE.ConeGeometry(0.28, 0.14, 16, 1, true),
-    new THREE.MeshStandardMaterial({ color: 0xffd35c, roughness: 0.45, side: THREE.DoubleSide })
+    uNonIdx,
+    new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.48, sheen: 0.35, side: THREE.DoubleSide })
   );
-  uTop.position.y = 0.42;
-  umbrella.add(uShaft, uTop);
-  umbrella.position.set(0.04, 0.14, 0.02);
+  uTop.position.y = 0.41;
+  const uTip = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.055, 8), new THREE.MeshStandardMaterial({ color: 0xe6b85c, roughness: 0.28, metalness: 0.75 }));
+  uTip.position.y = 0.485;
+  umbrella.add(uShaft, uCrook, uTop, uTip);
+  umbrella.position.set(0.04, 0.08, 0.13);
+  umbrella.rotation.set(0.10, 0.22, -0.26);
   umbrella.visible = false;
   cat.add(umbrella);
+
+  // Cute crimson neck ribbon bow & gold bell on ginger tabby cat
+  const catCollar = new THREE.Mesh(
+    new THREE.TorusGeometry(0.088, 0.012, 8, 20),
+    new THREE.MeshStandardMaterial({ color: 0xc82b3e, roughness: 0.55 })
+  );
+  catCollar.rotation.set(Math.PI * 0.42, 0.15, Math.PI * 0.5);
+  catCollar.position.set(0.11, 0.12, 0.01);
+  const catBell = new THREE.Mesh(
+    new THREE.SphereGeometry(0.018, 10, 10),
+    new THREE.MeshStandardMaterial({ color: 0xffe075, roughness: 0.25, metalness: 0.78 })
+  );
+  catBell.position.set(0.19, 0.095, 0.01);
+  cat.add(catCollar, catBell);
 
   cat.position.set(0.92, 0.84, -0.45);
   cat.rotation.y = -Math.PI * 0.62;
   group.add(cat);
+
+  let catLookTarget = null;
+  function setCatLookTarget(worldPos) {
+    catLookTarget = worldPos ? worldPos.clone() : null;
+  }
 
   function setCatAwake(awake) {
     closedEyes.visible = !awake;
@@ -95,17 +147,19 @@ export function createProps(models, friendName = '', friendMessage = '') {
   // ----- FUNNY ANIME SLEEP SNOT BUBBLE (attached live to actual nostril!) -----
   const snotBubble = new THREE.Group();
   const sbMain = new THREE.Mesh(
-    new THREE.SphereGeometry(0.19, 20, 18),
+    new THREE.SphereGeometry(0.19, 24, 20),
     new THREE.MeshPhysicalMaterial({
-      color: 0xdff4ff,
+      color: 0xe3f6ff,
       emissive: 0x6ea8e5,
-      emissiveIntensity: 0.18,
+      emissiveIntensity: 0.16,
       transparent: true,
-      opacity: 0.68,
+      opacity: 0.70,
       roughness: 0.04,
-      metalness: 0.08,
+      metalness: 0.05,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
+      clearcoatRoughness: 0.04,
+      iridescence: 0.75,
+      iridescenceIOR: 1.32,
     })
   );
   const bubbleShine = new THREE.Mesh(
@@ -330,17 +384,18 @@ export function createProps(models, friendName = '', friendMessage = '') {
   chestGlow.visible = false;
 
   // ----- LITTLE GIFTS (chai, flower, star, sock, heart) -----
-  // 1. Chai cup on saucer
+  // 1. Chai cup on saucer (glossy Pixar glazed ceramic)
   const chai = new THREE.Group();
-  const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.09, 0.022, 18), new THREE.MeshStandardMaterial({ color: 0xf6eedf, roughness: 0.35 }));
-  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.058, 0.115, 16), new THREE.MeshStandardMaterial({ color: 0xf6eedf, roughness: 0.35 }));
+  const porcelainMat = new THREE.MeshPhysicalMaterial({ color: 0xf7efe0, roughness: 0.18, clearcoat: 0.85, clearcoatRoughness: 0.1 });
+  const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.09, 0.022, 20), porcelainMat);
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.058, 0.115, 20), porcelainMat);
   cup.position.y = 0.068;
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.064, 0.032, 16), new THREE.MeshStandardMaterial({ color: 0xd1384f, roughness: 0.4 }));
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.064, 0.032, 20), new THREE.MeshPhysicalMaterial({ color: 0xd93850, roughness: 0.25, clearcoat: 0.6 }));
   band.position.y = 0.078;
-  const tea = new THREE.Mesh(new THREE.CircleGeometry(0.066, 16), new THREE.MeshStandardMaterial({ color: 0x9c5a2c, roughness: 0.25 }));
+  const tea = new THREE.Mesh(new THREE.CircleGeometry(0.066, 20), new THREE.MeshStandardMaterial({ color: 0x9c5a2c, roughness: 0.18 }));
   tea.rotation.x = -Math.PI / 2;
   tea.position.y = 0.123;
-  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.009, 8, 12, Math.PI * 1.1), new THREE.MeshStandardMaterial({ color: 0xf6eedf, roughness: 0.35 }));
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.009, 10, 16, Math.PI * 1.1), porcelainMat);
   handle.rotation.z = -Math.PI * 0.55;
   handle.position.set(0.068, 0.072, 0);
   chai.add(saucer, cup, band, tea, handle);
@@ -380,6 +435,21 @@ export function createProps(models, friendName = '', friendMessage = '') {
   flower.visible = false;
   group.add(flower);
 
+  // Cute miniature pastel cream ceramic bud vase so flower stands straight upright cleanly on the floor!
+  const flowerVase = new THREE.Group();
+  const fvMat = new THREE.MeshPhysicalMaterial({ color: 0xf7efe0, roughness: 0.24, clearcoat: 0.75 });
+  const fvBody = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.072, 0.13, 18), fvMat);
+  fvBody.position.y = 0.065;
+  fvBody.castShadow = true;
+  const fvRim = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.012, 10, 18), fvMat);
+  fvRim.rotation.x = Math.PI / 2;
+  fvRim.position.y = 0.13;
+  const fvBand = new THREE.Mesh(new THREE.CylinderGeometry(0.063, 0.065, 0.025, 18), new THREE.MeshStandardMaterial({ color: 0xd9485e, roughness: 0.45 }));
+  fvBand.position.y = 0.075;
+  flowerVase.add(fvBody, fvRim, fvBand);
+  flowerVase.visible = false;
+  group.add(flowerVase);
+
   // 3. Thick glowing gold star
   const starShape = new THREE.Shape();
   for (let i = 0; i < 10; i++) {
@@ -412,16 +482,20 @@ export function createProps(models, friendName = '', friendMessage = '') {
   sock.visible = false;
   group.add(sock);
 
-  // 5. Glossy puffy red heart with pink halo
+  // 5. Sculpted volumetric glossy ruby crystal heart
   const heart = new THREE.Group();
   const heartMesh = new THREE.Mesh(
-    makeHeartGeometry(0.32),
-    new THREE.MeshStandardMaterial({
-      color: 0xff2b58,
-      emissive: 0x99112b,
-      emissiveIntensity: 0.45,
-      roughness: 0.18,
+    makeHeartGeometry(0.16),
+    new THREE.MeshPhysicalMaterial({
+      color: 0xf7234d,
+      emissive: 0x99102e,
+      emissiveIntensity: 0.44,
+      roughness: 0.12,
       metalness: 0.12,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      sheen: 0.42,
+      sheenColor: new THREE.Color(0xffa6be),
     })
   );
   const heartHalo = new THREE.Sprite(
@@ -435,9 +509,9 @@ export function createProps(models, friendName = '', friendMessage = '') {
   );
   heartHalo.scale.set(2.3, 2.3, 1);
   heart.add(heartMesh, heartHalo);
-  // Subtle pulsing tap-target ring around heart during The Chase
+  // Subtle pulsing tap-target ring neatly outside the heart silhouette during The Chase
   const heartTargetRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.88, 0.98, 36),
+    new THREE.RingGeometry(0.86, 0.94, 40),
     new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
   );
   heart.add(heartTargetRing);
@@ -532,17 +606,41 @@ export function createProps(models, friendName = '', friendMessage = '') {
       dizzyStars.rotation.y += dt * 3.8;
     }
 
-    // Gentle cat breathing & head bob
+    // Gentle cat breathing, head bob & tail wag
+    if (catExcited > 0) catExcited = Math.max(0, catExcited - dt);
     const catBreath = 1 + Math.sin(elapsed * 2.1) * 0.024;
     catBody.scale.set(1, catBreath, 1 + (catBreath - 1) * 0.5);
+    if (catTail) {
+      const wagSpeed = catExcited > 0 ? 11.5 : 2.1;
+      const wagAmp = catExcited > 0 ? 0.34 : 0.10;
+      catTail.rotation.y = Math.sin(elapsed * wagSpeed) * wagAmp;
+      catTail.rotation.z = Math.cos(elapsed * wagSpeed * 0.7) * (wagAmp * 0.45);
+    }
+    if (catExcited > 0) {
+      catHead.rotation.z = Math.sin(elapsed * 9) * 0.14;
+    } else {
+      catHead.rotation.z = lerp(catHead.rotation.z, Math.sin(elapsed * 1.1) * 0.04, Math.min(1, dt * 4));
+    }
+    if (catLookTarget) {
+      const dx = catLookTarget.x - cat.position.x;
+      const dz = catLookTarget.z - cat.position.z;
+      const desiredYaw = Math.atan2(-dz, dx) - cat.rotation.y;
+      const normYaw = Math.atan2(Math.sin(desiredYaw), Math.cos(desiredYaw));
+      const clampedYaw = Math.max(-0.75, Math.min(0.75, normYaw));
+      const dy = catLookTarget.y - (cat.position.y + 0.18);
+      const distXZ = Math.max(0.4, Math.hypot(dx, dz));
+      const clampedPitch = Math.max(-0.42, Math.min(0.35, -dy / distXZ));
+      catHead.rotation.y = lerp(catHead.rotation.y, clampedYaw, Math.min(1, dt * 6));
+      catHead.rotation.x = lerp(catHead.rotation.x, clampedPitch, Math.min(1, dt * 6));
+    }
 
-    // Rising steam on chai cup
+    // Rising steam on chai cup (compact so it never obscures face!)
     if (chai.visible) {
       for (const cs of chaiSteam) {
         const p = (elapsed * 0.55 + cs.ph) % 1;
-        cs.sp.position.set(Math.sin(p * 6 + cs.ph * 4) * 0.025, 0.15 + p * 0.24, 0);
-        cs.sp.scale.setScalar(0.05 + p * 0.095);
-        cs.sp.material.opacity = Math.sin(p * Math.PI) * 0.55;
+        cs.sp.position.set(Math.sin(p * 6 + cs.ph * 4) * 0.022, 0.14 + p * 0.14, 0);
+        cs.sp.scale.setScalar(0.045 + p * 0.065);
+        cs.sp.material.opacity = Math.sin(p * Math.PI) * 0.42;
       }
     }
 
@@ -639,6 +737,8 @@ export function createProps(models, friendName = '', friendMessage = '') {
   }
 
   function resetAll() {
+    catLookTarget = null;
+    catHead.rotation.set(0, 0, 0);
     cat.position.set(0.92, 0.84, -0.45);
     cat.rotation.set(0, -Math.PI * 0.62, 0);
     setCatAwake(false);
@@ -660,6 +760,8 @@ export function createProps(models, friendName = '', friendMessage = '') {
     chestGlow.material.opacity = 0;
     chai.visible = false;
     flower.visible = false;
+    flower.rotation.set(0, 0, 0);
+    flowerVase.visible = false;
     giftStar.visible = false;
     sock.visible = false;
     heart.visible = false;
@@ -677,6 +779,9 @@ export function createProps(models, friendName = '', friendMessage = '') {
     group,
     cat,
     catHead,
+    catTail,
+    setCatLookTarget,
+    triggerCatHappy: () => { catExcited = 1.8; },
     umbrella,
     setCatAwake,
     snotBubble,
@@ -696,6 +801,7 @@ export function createProps(models, friendName = '', friendMessage = '') {
     chestGlow,
     chai,
     flower,
+    flowerVase,
     giftStar,
     sock,
     heart,

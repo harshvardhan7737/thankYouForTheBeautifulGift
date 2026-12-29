@@ -8,9 +8,10 @@ import {
   makeMiniHeartMaterial,
   makeTearStreamTexture,
   lerp,
+  clamp,
 } from './helpers.js';
 
-// Mood -> photo key & overlay flags (Part 8 & Part 16)
+// Mood -> photo key & overlay flags
 const MOOD_TABLE = {
   asleep:   { photo: 'asleep',   blink: false, blush: 0,    wet: false, well: 0,   shiver: 0,   burst: null, hearts: false, sparkles: false, sweat: false },
   rubbing:  { photo: 'asleep',   blink: false, blush: 0,    wet: false, well: 0,   shiver: 0,   burst: null, hearts: false, sparkles: false, sweat: false },
@@ -58,6 +59,34 @@ function sampleAvgRGB(ctx, x, y, r = 6) {
   return [Math.round(sr / cnt), Math.round(sg / cnt), Math.round(sb / cnt)];
 }
 
+// Soften dark/hard alpha fringes around hair & chin cutout so face melts cleanly into 3D head shell
+function featherAlphaEdges(canvas) {
+  const w = canvas.width;
+  const h = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const alphaCopy = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) alphaCopy[i] = d[i * 4 + 3];
+
+  for (let y = 2; y < h - 2; y++) {
+    for (let x = 2; x < w - 2; x++) {
+      const idx = y * w + x;
+      const a = alphaCopy[idx];
+      if (a === 0 || a === 255) continue;
+      // Clean dark edge halo via neighboring opaque average check & smooth transition
+      const nMin = Math.min(
+        alphaCopy[idx - 1], alphaCopy[idx + 1],
+        alphaCopy[idx - w], alphaCopy[idx + w]
+      );
+      if (nMin < 40) {
+        d[idx * 4 + 3] = Math.round(a * 0.65);
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
 function buildEyeVariants(img, eyesUV, cardW, cardH) {
   const cw = img.naturalWidth || cardW;
   const ch = img.naturalHeight || cardH;
@@ -66,12 +95,12 @@ function buildEyeVariants(img, eyesUV, cardW, cardH) {
   const base = makeCanvas(cw, ch);
   const bg = base.getContext('2d', { willReadFrequently: true });
   bg.drawImage(img, 0, 0, cw, ch);
+  featherAlphaEdges(base);
 
   const eL = [eyesUV.eyeL[0] * cw, eyesUV.eyeL[1] * ch];
   const eR = [eyesUV.eyeR[0] * cw, eyesUV.eyeR[1] * ch];
   const angle = Math.atan2(eR[1] - eL[1], eR[0] - eL[0]);
 
-  // Blink texture: soft skin-coloured oval + curved dark lash line
   const blinkC = makeCanvas(cw, ch);
   const blg = blinkC.getContext('2d');
   blg.drawImage(base, 0, 0);
@@ -112,7 +141,6 @@ function buildEyeVariants(img, eyesUV, cardW, cardH) {
     blg.restore();
   }
 
-  // Wet eye texture: pale blue curve under eye + two white glints
   const wetC = makeCanvas(cw, ch);
   const wg = wetC.getContext('2d');
   wg.drawImage(base, 0, 0);
@@ -143,7 +171,20 @@ function buildEyeVariants(img, eyesUV, cardW, cardH) {
   return { open: mkTex(base), blink: mkTex(blinkC), wet: mkTex(wetC) };
 }
 
-export async function createFaceEngine(faceData) {
+// Strictly forward-convex Z relief so face never recesses behind cranium/neck or gets double edges
+function computeFaceReliefZ(lx, ly, cardW, cardH, noseX, noseY, centreX, centreY) {
+  const rx = cardW * 0.45;
+  const ry = cardH * 0.48;
+  const nx = (lx - centreX) / rx;
+  const ny = (ly - centreY) / ry;
+  const r2 = clamp(nx * nx + ny * ny, 0, 1.0);
+  const baseCurve = (1 - r2) * 0.044 + 0.008;
+  const dn = Math.hypot((lx - noseX) / 0.052, (ly - noseY) / 0.072);
+  const noseBump = Math.exp(-dn * dn) * 0.026;
+  return baseCurve + noseBump;
+}
+
+export async function createFaceEngine(faceData, headShellGeo = null) {
   const group = new THREE.Group();
   const cardH = 0.72 * faceData.scale;
   const cardW = cardH * faceData.aspect;
@@ -153,7 +194,10 @@ export async function createFaceEngine(faceData) {
     (0.5 - uv[1]) * cardH,
   ];
 
-  // Load main + mood images (fallback gracefully to main if any missing)
+  const [centreX, centreY] = uvToLocal(faceData.points.centre);
+  const [noseX, noseY] = uvToLocal(faceData.points.nose);
+  const reliefZ = (lx, ly) => computeFaceReliefZ(lx, ly, cardW, cardH, noseX, noseY, centreX, centreY);
+
   const keys = ['main', ...faceData.moods];
   const variants = {};
   let mainImg = null;
@@ -178,7 +222,6 @@ export async function createFaceEngine(faceData) {
     }
   }
 
-  // Fallback placeholder if no photos exist at all
   if (!variants.main) {
     const ph = makeCanvas(512, 640);
     const pg = ph.getContext('2d');
@@ -191,18 +234,45 @@ export async function createFaceEngine(faceData) {
     variants.main = { open: tex, blink: tex, wet: tex };
   }
 
-  const cardGeo = new THREE.PlaneGeometry(cardW, cardH);
+  // Sculpted tight 3D back hair crown behind photo (dark silhouette only, no ghost skin rim!)
+  function addHeadShell(geo) {
+    if (!geo) return;
+    const shellMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.85,
+      metalness: 0.02,
+    });
+    const shellMesh = new THREE.Mesh(geo, shellMat);
+    shellMesh.castShadow = true;
+    shellMesh.receiveShadow = false;
+    shellMesh.position.set(centreX, centreY, -0.006);
+    group.add(shellMesh);
+  }
+  addHeadShell(headShellGeo);
+
+  // 3D Contoured Face Relief Mesh with rich natural skin tone (ZERO chalky glow or Bloom blowout!)
+  const cardGeo = new THREE.PlaneGeometry(cardW, cardH, 24, 28);
+  const posAttr = cardGeo.attributes.position;
+  for (let i = 0; i < posAttr.count; i++) {
+    const lx = posAttr.getX(i);
+    const ly = posAttr.getY(i);
+    posAttr.setZ(i, reliefZ(lx, ly));
+  }
+  cardGeo.computeVertexNormals();
+
   const cardMat = new THREE.MeshBasicMaterial({
     map: variants.main.open,
-    color: 0xf4eeec,
+    color: 0xf4ece6,
     transparent: true,
-    alphaTest: 0.35,
-    side: THREE.DoubleSide,
+    alphaTest: 0.44,
+    side: THREE.FrontSide,
   });
   const card = new THREE.Mesh(cardGeo, cardMat);
+  card.castShadow = false;
+  card.receiveShadow = false;
   group.add(card);
 
-  // Blush circles on cheeks (0.15 x 0.10, up to 55% opacity)
+  // Blush circles hugged to 3D cheek curve
   const blushTex = makeGlowTexture('rgba(255,105,130,1)', 'rgba(255,105,130,0)');
   const blushMat = new THREE.MeshBasicMaterial({
     map: blushTex,
@@ -214,24 +284,27 @@ export async function createFaceEngine(faceData) {
   const [cLx, cLy] = uvToLocal(faceData.points.cheekL);
   const [cRx, cRy] = uvToLocal(faceData.points.cheekR);
   const blushL = new THREE.Mesh(blushGeo, blushMat);
-  blushL.position.set(cLx * 0.92, cLy, 0.015);
+  blushL.position.set(cLx * 0.92, cLy, reliefZ(cLx * 0.92, cLy) + 0.012);
+  blushL.rotation.y = -0.25;
   const blushR = new THREE.Mesh(blushGeo, blushMat);
-  blushR.position.set(cRx * 0.92, cRy, 0.015);
+  blushR.position.set(cRx * 0.92, cRy, reliefZ(cRx * 0.92, cRy) + 0.012);
+  blushR.rotation.y = 0.25;
   group.add(blushL, blushR);
 
-  // Welling drops just outside & below each eye (0.036 x 0.042)
+  // Welling teardrops placed right on the 3D eye cheek curve
   const [eLx, eLy] = uvToLocal(faceData.points.eyeL);
   const [eRx, eRy] = uvToLocal(faceData.points.eyeR);
   const [, chinY] = uvToLocal(faceData.points.chin);
   const dropTex = makeGlowTexture('rgba(160,222,255,1)', 'rgba(110,195,255,0)');
   const dropMat = new THREE.SpriteMaterial({ map: dropTex, transparent: true, opacity: 0, depthTest: false });
+  const wellLZ = reliefZ(eLx - 0.032, eLy - 0.028) + 0.02;
+  const wellRZ = reliefZ(eRx + 0.032, eRy - 0.028) + 0.02;
   const wellL = new THREE.Sprite(dropMat);
-  wellL.position.set(eLx - 0.032, eLy - 0.028, 0.028);
+  wellL.position.set(eLx - 0.032, eLy - 0.028, wellLZ);
   const wellR = new THREE.Sprite(dropMat);
-  wellR.position.set(eRx + 0.032, eRy - 0.028, 0.028);
+  wellR.position.set(eRx + 0.032, eRy - 0.028, wellRZ);
   group.add(wellL, wellR);
 
-  // Waterfall tear streams (0.03 wide, curving outward, 70% to chin)
   const tearTex = makeTearStreamTexture();
   const tearMat = new THREE.MeshBasicMaterial({
     map: tearTex,
@@ -242,11 +315,12 @@ export async function createFaceEngine(faceData) {
   });
   const makeStream = (sx, sy, dir) => {
     const endY = lerp(sy, chinY, 0.72);
+    const sz = reliefZ(sx, sy) + 0.02;
     const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(sx, sy - 0.01, 0.03),
-      new THREE.Vector3(sx + dir * 0.045, lerp(sy, endY, 0.35), 0.045),
-      new THREE.Vector3(sx + dir * 0.07, lerp(sy, endY, 0.7), 0.04),
-      new THREE.Vector3(sx + dir * 0.06, endY, 0.03),
+      new THREE.Vector3(sx, sy - 0.01, sz),
+      new THREE.Vector3(sx + dir * 0.045, lerp(sy, endY, 0.35), sz + 0.01),
+      new THREE.Vector3(sx + dir * 0.07, lerp(sy, endY, 0.7), sz + 0.005),
+      new THREE.Vector3(sx + dir * 0.06, endY, sz - 0.01),
     ]);
     return new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.015, 6, false), tearMat);
   };
@@ -256,17 +330,17 @@ export async function createFaceEngine(faceData) {
 
   // Comic symbols
   const bang = new THREE.Sprite(makeTextSprite('!', { burst: '#ffe36e', fg: '#c81d38', stroke: '#3a101e' }));
-  bang.position.set(0.34, 0.40, 0.05);
+  bang.position.set(0.34, 0.40, 0.08);
   bang.scale.set(0.2, 0.2, 1);
   bang.visible = false;
 
   const quest = new THREE.Sprite(makeTextSprite('?', { burst: '#c8ecff', fg: '#1e3570', stroke: '#152042' }));
-  quest.position.set(0.35, 0.37, 0.05);
+  quest.position.set(0.35, 0.37, 0.08);
   quest.scale.set(0.19, 0.19, 1);
   quest.visible = false;
 
   const sweat = new THREE.Sprite(makeSweatDropMaterial());
-  sweat.position.set(0.31, 0.16, 0.05);
+  sweat.position.set(0.31, 0.16, 0.08);
   sweat.scale.set(0.09, 0.09, 1);
   sweat.visible = false;
 
@@ -278,7 +352,7 @@ export async function createFaceEngine(faceData) {
   ];
   for (const [hx, hy, hs] of heartOffsets) {
     const h = new THREE.Sprite(makeMiniHeartMaterial(hx < 0 ? '#ff6a8d' : '#ff3f6b'));
-    h.position.set(hx, hy, 0.05);
+    h.position.set(hx, hy, 0.08);
     h.scale.set(hs, hs, 1);
     h.visible = false;
     hearts.push({ sprite: h, base: [hx, hy, hs] });
@@ -294,7 +368,7 @@ export async function createFaceEngine(faceData) {
   ];
   for (const [sx, sy, ss] of spOffsets) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: spTex, transparent: true, depthTest: false }));
-    sp.position.set(sx, sy, 0.05);
+    sp.position.set(sx, sy, 0.08);
     sp.scale.set(ss, ss, 1);
     sp.visible = false;
     sparkles.push({ sprite: sp, base: [sx, sy, ss] });
@@ -303,7 +377,6 @@ export async function createFaceEngine(faceData) {
 
   group.add(bang, quest, sweat);
 
-  // State
   let mood = 'asleep';
   let moodAge = 0;
   let popAmt = 0;
@@ -338,12 +411,9 @@ export async function createFaceEngine(faceData) {
     moodAge += dt;
     const cfg = MOOD_TABLE[mood] || MOOD_TABLE.happy;
 
-    // Pop on expression change
     popAmt = Math.max(0, popAmt - dt * 5.2);
-    const popScale = 1 + Math.sin(popAmt * Math.PI) * 0.08;
-    group.scale.setScalar(popScale);
+    group.scale.setScalar(1);
 
-    // Blink state
     let isBlink = false;
     if (cfg.blink) {
       blinkTimer -= dt;
@@ -364,31 +434,28 @@ export async function createFaceEngine(faceData) {
       cardMat.needsUpdate = true;
     }
 
-    // Blush
     blushMat.opacity = lerp(blushMat.opacity, cfg.blush * 0.55, Math.min(1, dt * 7));
 
-    // Welling drops
     const targetWell = cfg.well;
     dropMat.opacity = lerp(dropMat.opacity, targetWell, Math.min(1, dt * 6));
     const wp = 1 + Math.sin(elapsed * 5.2) * 0.18;
     wellL.scale.set(0.036 * wp, 0.042 * wp, 1);
     wellR.scale.set(0.036 * wp, 0.042 * wp, 1);
 
-    // Subtle single-tear cheek glint (instead of cartoon waterfalls)
     tearMat.opacity = 0;
     if (waterfallsOn) {
       const slide = (elapsed * 0.48) % 1;
       dropMat.opacity = Math.max(dropMat.opacity, 0.92);
-      wellL.position.set(eLx - 0.022, lerp(eLy - 0.024, chinY * 0.65, slide), 0.032);
+      const wy = lerp(eLy - 0.024, chinY * 0.65, slide);
+      wellL.position.set(eLx - 0.022, wy, reliefZ(eLx - 0.022, wy) + 0.025);
       wellL.scale.set(0.032, 0.044, 1);
-      wellR.position.set(eRx + 0.022, eRy - 0.026, 0.032);
+      wellR.position.set(eRx + 0.022, eRy - 0.026, wellRZ);
       wellR.scale.set(0.030 * wp, 0.038 * wp, 1);
     } else {
-      wellL.position.set(eLx - 0.032, eLy - 0.028, 0.028);
-      wellR.position.set(eRx + 0.032, eRy - 0.028, 0.028);
+      wellL.position.set(eLx - 0.032, eLy - 0.028, wellLZ);
+      wellR.position.set(eRx + 0.032, eRy - 0.028, wellRZ);
     }
 
-    // Symbols
     const popIn = (delay = 0) => {
       const k = Math.max(0, Math.min(1, (moodAge - delay) / 0.22));
       return k < 1 ? k * (1.2 - 0.2 * k) : 1;
@@ -418,7 +485,7 @@ export async function createFaceEngine(faceData) {
       if (sprite.visible) {
         const p = popIn(i * 0.12);
         const bob = Math.sin(elapsed * 3.8 + i * 1.7) * 0.03;
-        sprite.position.set(base[0], base[1] + bob, 0.05);
+        sprite.position.set(base[0], base[1] + bob, 0.08);
         sprite.scale.setScalar(base[2] * p * (0.95 + Math.sin(elapsed * 5 + i) * 0.1));
       }
     });
@@ -428,7 +495,7 @@ export async function createFaceEngine(faceData) {
       if (sprite.visible) {
         const p = popIn(i * 0.1);
         const tw = 0.7 + Math.abs(Math.sin(elapsed * 4.5 + i * 2.1)) * 0.5;
-        sprite.position.set(base[0], base[1] + Math.sin(elapsed * 2.6 + i) * 0.02, 0.05);
+        sprite.position.set(base[0], base[1] + Math.sin(elapsed * 2.6 + i) * 0.02, 0.08);
         sprite.scale.setScalar(base[2] * p * tw);
       }
     });
@@ -438,6 +505,7 @@ export async function createFaceEngine(faceData) {
     group,
     cardW,
     cardH,
+    reliefZ,
     eyeCenterUV: [
       (faceData.points.eyeL[0] + faceData.points.eyeR[0]) * 0.5,
       (faceData.points.eyeL[1] + faceData.points.eyeR[1]) * 0.5,
@@ -447,6 +515,7 @@ export async function createFaceEngine(faceData) {
     noseUV: faceData.points.nose,
     mouthUV: faceData.points.mouth,
     uvToLocal,
+    addHeadShell,
     setMood,
     setWaterfalls,
     getShiver,

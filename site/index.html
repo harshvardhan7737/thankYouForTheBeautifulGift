@@ -1,16 +1,19 @@
 <!doctype html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="robots" content="noindex, nofollow" />
   <meta name="referrer" content="no-referrer" />
-  <meta property="og:title" content="Someone has a thank-you for you" />
+  <meta property="og:title" content="Someone has a thank you for you" />
   <meta property="og:description" content="Tap to open your gift" />
-  <title>Someone has a thank-you for you</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>" />
-  <link rel="stylesheet" href="./style.css?v=my906o35" />
+  <title>Someone has a thank you for you</title>
+  <link rel="icon"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>" />
+  <link rel="stylesheet" href="./style.css?v=my9689hq" />
 </head>
+
 <body>
   <canvas id="scene"></canvas>
   <div id="vignette" aria-hidden="true"></div>
@@ -27,7 +30,8 @@
 
   <!-- Sound toggle (top right, shown after first tap) -->
   <button id="sound-btn" class="hidden" type="button" aria-label="Toggle sound">
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round" stroke-linejoin="round">
       <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"></polygon>
       <path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7"></path>
       <path class="wave" d="M18.8 5.5a9.5 9.5 0 0 1 0 13"></path>
@@ -56,10 +60,10 @@
   <!-- Intro screen -->
   <section id="intro" class="hidden">
     <button id="open-btn" type="button">
-      <span class="intro-sound">Best with your sound on</span>
+      <span class="intro-sound">Best with sound on · Watch the story unfold</span>
       <span class="intro-tap">
         <span class="pulse-dot"></span>
-        <span>Tap to open your gift</span>
+        <span>Tap to unwrap your surprise</span>
       </span>
     </button>
   </section>
@@ -78,12 +82,14 @@
         <div class="letter-head">A letter from <span id="letter-from"></span></div>
         <div class="letter-rule"></div>
         <div id="letter-body" class="selectable"></div>
-        <div class="letter-progress-track" aria-hidden="true"><div id="letter-progress"></div></div>
+        <div class="letter-progress-track" aria-hidden="true">
+          <div id="letter-progress"></div>
+        </div>
       </div>
     </div>
     <div class="letter-tap">
       <span class="pulse-dot"></span>
-      <span>Tap when you’ve read it</span>
+      <span>Tap once you’ve soaked it in</span>
     </div>
   </section>
 
@@ -97,7 +103,7 @@
       <div id="reply-body" class="selectable"></div>
       <div id="reply-ps" class="hidden selectable"></div>
       <div class="reply-links">
-        <button id="hug-btn" type="button" class="link-primary">Tap here to send a hug back ❤</button>
+        <button id="hug-btn" type="button" class="link-primary">Send a hug back (our secret) ❤</button>
         <button id="replay-btn" type="button" class="link-secondary">watch it again</button>
       </div>
     </div>
@@ -117,6 +123,7 @@
     </button>
   </section>
 
-  <script type="module" src="./app.js?v=my906o35"></script>
+  <script type="module" src="./app.js?v=my9689hq"></script>
 </body>
+
 </html>

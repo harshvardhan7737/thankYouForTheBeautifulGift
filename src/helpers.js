@@ -77,6 +77,44 @@ export async function loadModels(url = './models.bin') {
 
     const idx = new Uint32Array(ic);
     let prev = 0;
+
+    let uvAttr = null;
+    if (meta.hasUV) {
+      const uvs = new Float32Array(vc * 2);
+      for (let i = 0; i < vc * 2; i++) {
+        uvs[i] = view.getInt16(offset, true) / 4096;
+        offset += 2;
+      }
+      uvAttr = new THREE.BufferAttribute(uvs, 2);
+    }
+
+    let skinIdxAttr = null;
+    let skinWtAttr = null;
+    if (meta.hasSkin) {
+      const si = new Uint16Array(vc * 4);
+      for (let i = 0; i < vc * 4; i++) {
+        si[i] = view.getUint8(offset);
+        offset += 1;
+      }
+      const sw = new Float32Array(vc * 4);
+      for (let i = 0; i < vc * 4; i++) {
+        sw[i] = view.getUint8(offset) / 255;
+        offset += 1;
+      }
+      // Renormalize top-4 weights to exact sum 1.0
+      for (let v = 0; v < vc; v++) {
+        const b = v * 4;
+        const s = sw[b] + sw[b + 1] + sw[b + 2] + sw[b + 3];
+        if (s > 1e-5) {
+          sw[b] /= s; sw[b + 1] /= s; sw[b + 2] /= s; sw[b + 3] /= s;
+        } else {
+          sw[b] = 1;
+        }
+      }
+      skinIdxAttr = new THREE.Uint16BufferAttribute(si, 4);
+      skinWtAttr = new THREE.Float32BufferAttribute(sw, 4);
+    }
+
     for (let i = 0; i < ic; i++) {
       const d = view.getInt32(offset, true);
       offset += 4;
@@ -88,7 +126,11 @@ export async function loadModels(url = './models.bin') {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    if (uvAttr) geo.setAttribute('uv', uvAttr);
+    if (skinIdxAttr) geo.setAttribute('skinIndex', skinIdxAttr);
+    if (skinWtAttr) geo.setAttribute('skinWeight', skinWtAttr);
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    geo.userData.bones = meta.bones || null;
     out[meta.name] = geo;
   }
 
@@ -154,21 +196,21 @@ export function makeSparkleTexture(color = '#fff4c8') {
 }
 
 export function makePlankTexture() {
+  // Deep smoked walnut floorboards for a true midnight bedroom feel
   const c = makeCanvas(512, 512);
   const g = c.getContext('2d');
-  g.fillStyle = '#6f462f';
+  g.fillStyle = '#442819';
   g.fillRect(0, 0, 512, 512);
   const rows = 8;
   const rh = 512 / rows;
   for (let r = 0; r < rows; r++) {
-    const shade = (r % 2 === 0 ? 1 : -1) * 6 + Math.sin(r * 2.1) * 8;
-    const br = clamp(114 + shade, 85, 140);
-    const bg = clamp(72 + shade * 0.7, 50, 98);
-    const bb = clamp(47 + shade * 0.5, 32, 68);
+    const shade = (r % 2 === 0 ? 1 : -1) * 5 + Math.sin(r * 2.1) * 6;
+    const br = clamp(72 + shade, 54, 92);
+    const bg = clamp(44 + shade * 0.7, 30, 60);
+    const bb = clamp(28 + shade * 0.5, 18, 40);
     g.fillStyle = `rgb(${br | 0},${bg | 0},${bb | 0})`;
     g.fillRect(0, r * rh, 512, rh - 2);
-    // Subtle wood grain
-    g.strokeStyle = 'rgba(42,22,12,0.16)';
+    g.strokeStyle = 'rgba(20,10,4,0.24)';
     g.lineWidth = 1.5;
     for (let i = 0; i < 14; i++) {
       const y = r * rh + 4 + (i / 14) * (rh - 8);
@@ -179,8 +221,7 @@ export function makePlankTexture() {
       }
       g.stroke();
     }
-    // Seam line
-    g.fillStyle = '#3b2114';
+    g.fillStyle = '#221109';
     g.fillRect(0, (r + 1) * rh - 2, 512, 2);
     const jointX = ((r * 173 + 90) % 440) + 36;
     g.fillRect(jointX, r * rh, 2, rh);
@@ -189,103 +230,55 @@ export function makePlankTexture() {
 }
 
 export function makeWallpaperTexture() {
+  // Rich midnight-indigo striped night wallpaper + dark espresso-mahogany lower wainscot paneling
   const c = makeCanvas(256, 256);
   const g = c.getContext('2d');
-  g.fillStyle = '#252659';
-  g.fillRect(0, 0, 256, 256);
-  // Soft vertical stripes
+  const grad = g.createLinearGradient(0, 0, 0, 174);
+  grad.addColorStop(0, '#12102c');
+  grad.addColorStop(1, '#1c1842');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 174);
   for (let x = 0; x < 256; x += 32) {
-    g.fillStyle = 'rgba(72,76,146,0.22)';
-    g.fillRect(x, 0, 14, 256);
+    g.fillStyle = 'rgba(72, 66, 138, 0.16)';
+    g.fillRect(x, 0, 14, 174);
   }
-  // Small warm dots
-  g.fillStyle = 'rgba(255,222,165,0.26)';
-  for (let y = 16; y < 256; y += 32) {
-    for (let x = 7; x < 256; x += 32) {
+  g.fillStyle = 'rgba(255, 224, 165, 0.18)';
+  for (let y = 20; y < 164; y += 34) {
+    for (let x = 23; x < 256; x += 32) {
       g.beginPath();
-      g.arc(x + ((y / 32) % 2) * 16, y, 2.2, 0, Math.PI * 2);
+      g.arc(x, y, 1.8, 0, Math.PI * 2);
       g.fill();
     }
   }
-  return texFromCanvas(c, 3, 2);
+  g.fillStyle = '#361d17';
+  g.fillRect(0, 174, 256, 82);
+  g.fillStyle = '#9c866c';
+  g.fillRect(0, 170, 256, 5);
+  g.fillStyle = 'rgba(18, 8, 6, 0.42)';
+  for (let x = 14; x < 256; x += 28) g.fillRect(x, 175, 3, 81);
+  return texFromCanvas(c, 3, 1);
 }
 
 export function makeQuiltTexture() {
-  // Cozy blue space-themed bedsheet with soft nebulas, stars, constellations, moon & tiny ringed planet!
+  // Deep dark-theme midnight jewel patchwork quilt (burgundy, deep sapphire, pine, muted brass)
   const c = makeCanvas(512, 512);
   const g = c.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 512, 512);
-  grad.addColorStop(0, '#17234f');
-  grad.addColorStop(0.5, '#1e3270');
-  grad.addColorStop(1, '#152047');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 512, 512);
-
-  // Soft nebula clouds
-  const nebs = [
-    [120, 140, 110, 'rgba(92,126,235,0.18)'],
-    [390, 290, 130, 'rgba(130,100,220,0.16)'],
-    [180, 410, 100, 'rgba(80,180,225,0.15)'],
-  ];
-  for (const [nx, ny, nr, col] of nebs) {
-    const ng = g.createRadialGradient(nx, ny, 8, nx, ny, nr);
-    ng.addColorStop(0, col);
-    ng.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = ng;
-    g.fillRect(0, 0, 512, 512);
+  const sq = 64;
+  const cols = ['#5d1725', '#1b2852', '#174231', '#855d28', '#4c1320', '#233466'];
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      g.fillStyle = cols[(row * 3 + col) % cols.length];
+      g.fillRect(col * sq, row * sq, sq, sq);
+      g.fillStyle = 'rgba(255,244,225,0.06)';
+      g.fillRect(col * sq + 8, row * sq, 10, sq);
+      g.fillRect(col * sq, row * sq + 8, sq, 10);
+      g.strokeStyle = 'rgba(232, 210, 175, 0.18)';
+      g.lineWidth = 1.8;
+      g.setLineDash([5, 5]);
+      g.strokeRect(col * sq + 2, row * sq + 2, sq - 4, sq - 4);
+    }
   }
-
-  // Soft tiny constellation lines
-  g.strokeStyle = 'rgba(255,236,185,0.22)';
-  g.lineWidth = 1.5;
-  const const1 = [[72, 95], [118, 68], [164, 108], [210, 82]];
-  g.beginPath();
-  const1.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-  g.stroke();
-
-  // Scattered twinkling stars
-  for (let i = 0; i < 62; i++) {
-    const sx = (i * 197 + 31) % 512;
-    const sy = (i * 131 + 53) % 512;
-    const sr = i % 7 === 0 ? 3.8 : i % 3 === 0 ? 2.4 : 1.5;
-    g.fillStyle = i % 5 === 0 ? '#ffe6a3' : '#e8f1ff';
-    g.beginPath();
-    g.arc(sx, sy, sr, 0, Math.PI * 2);
-    g.fill();
-  }
-
-  // Cute ringed Saturn planet #1
-  const drawPlanet = (px, py, r, bodyCol, ringCol, tilt) => {
-    g.save();
-    g.translate(px, py);
-    g.rotate(tilt);
-    g.fillStyle = bodyCol;
-    g.beginPath();
-    g.arc(0, 0, r, 0, Math.PI * 2);
-    g.fill();
-    g.strokeStyle = ringCol;
-    g.lineWidth = 4;
-    g.beginPath();
-    g.ellipse(0, 0, r * 1.9, r * 0.48, 0, 0, Math.PI * 2);
-    g.stroke();
-    g.restore();
-  };
-  drawPlanet(355, 130, 22, '#f0b86e', '#ffe4ad', -0.35);
-  drawPlanet(140, 345, 16, '#89b8f5', '#cfe4ff', 0.28);
-
-  // Cute crescent moon
-  g.save();
-  g.translate(390, 395);
-  g.fillStyle = '#fff2be';
-  g.beginPath();
-  g.arc(0, 0, 22, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = '#1b2b61';
-  g.beginPath();
-  g.arc(9, -6, 19, 0, Math.PI * 2);
-  g.fill();
-  g.restore();
-
+  g.setLineDash([]);
   return texFromCanvas(c, 1, 1);
 }
 
@@ -321,8 +314,8 @@ export function makeSkyTexture() {
   g.beginPath();
   g.arc(365, 130, 38, 0, Math.PI * 2);
   g.fill();
-  // Snowy hills
-  g.fillStyle = '#b9cbe3';
+  // Moonlit snowy hills (muted twilight silver-blue so window feels softly nocturnal)
+  g.fillStyle = '#58719c';
   g.beginPath();
   g.moveTo(0, 512);
   g.lineTo(0, 415);
@@ -331,7 +324,7 @@ export function makeSkyTexture() {
   g.lineTo(512, 512);
   g.closePath();
   g.fill();
-  g.fillStyle = '#eef4fc';
+  g.fillStyle = '#859dc4';
   g.beginPath();
   g.moveTo(0, 512);
   g.lineTo(0, 445);
@@ -344,17 +337,18 @@ export function makeSkyTexture() {
 }
 
 export function makeRugTexture() {
+  // Rich moody night braided rug
   const c = makeCanvas(512, 512);
   const g = c.getContext('2d');
   const cx = 256, cy = 256;
   const rings = [
-    [252, '#f0e2ca'],
-    [232, '#b9445b'],
-    [192, '#3d588f'],
-    [152, '#e2b45c'],
-    [116, '#f0e2ca'],
-    [82, '#c85a6f'],
-    [42, '#4a6b9e'],
+    [252, '#b9a58c'],
+    [232, '#78202f'],
+    [194, '#1e3159'],
+    [156, '#966b2e'],
+    [118, '#b9a58c'],
+    [84,  '#78202f'],
+    [46,  '#1e3159'],
   ];
   for (const [r, col] of rings) {
     g.fillStyle = col;
@@ -369,16 +363,20 @@ export function makePictureTexture(kind) {
   const c = makeCanvas(256, 256);
   const g = c.getContext('2d');
   if (kind === 'heart') {
-    g.fillStyle = '#f8eae4';
+    // Classic storybook sailboat frame!
+    const sky = g.createLinearGradient(0, 0, 0, 180);
+    sky.addColorStop(0, '#9bd0ed');
+    sky.addColorStop(1, '#f4ebd4');
+    g.fillStyle = sky;
     g.fillRect(0, 0, 256, 256);
-    g.fillStyle = '#ea6c87';
-    g.beginPath();
-    g.moveTo(128, 198);
-    g.bezierCurveTo(44, 138, 42, 68, 92, 68);
-    g.bezierCurveTo(116, 68, 128, 86, 128, 98);
-    g.bezierCurveTo(128, 86, 140, 68, 164, 68);
-    g.bezierCurveTo(214, 68, 212, 138, 128, 198);
-    g.fill();
+    g.fillStyle = '#4c88b8';
+    g.fillRect(0, 178, 256, 78);
+    // White triangular sail & cherry red sailboat hull
+    g.fillStyle = '#fbf8ef';
+    g.beginPath(); g.moveTo(128, 46); g.lineTo(186, 165); g.lineTo(128, 165); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(122, 68); g.lineTo(82, 165); g.lineTo(122, 165); g.closePath(); g.fill();
+    g.fillStyle = '#c83f4d';
+    g.beginPath(); g.moveTo(74, 172); g.lineTo(190, 172); g.lineTo(170, 198); g.lineTo(94, 198); g.closePath(); g.fill();
   } else {
     // Moon over mountains
     const grad = g.createLinearGradient(0, 0, 0, 256);
@@ -543,57 +541,23 @@ export function makeTearStreamTexture() {
   return t;
 }
 
-export function makePyjamaPatternTexture(baseHex = '#6ea3df') {
-  // Cute soft light-blue cotton night suit with tiny gold stars, crescent moons & warm dots
+export function makePyjamaPatternTexture(baseHex = '#324d73') {
+  // Rich midnight-slate flannel pyjamas with crisp soft-cream stripes & subtle crimson piping
   const c = makeCanvas(256, 256);
   const g = c.getContext('2d');
   g.fillStyle = baseHex;
   g.fillRect(0, 0, 256, 256);
 
-  // Subtle soft cotton weave sheen
-  g.fillStyle = 'rgba(255,255,255,0.06)';
-  for (let y = 0; y < 256; y += 8) g.fillRect(0, y, 256, 2);
-
-  // Scattered soft tiny dots
-  g.fillStyle = 'rgba(255,250,235,0.65)';
-  const dots = [[24, 30], [92, 58], [160, 24], [228, 72], [58, 134], [132, 162], [204, 128], [40, 212], [110, 232], [192, 218]];
-  for (const [dx, dy] of dots) {
-    g.beginPath();
-    g.arc(dx, dy, 3.2, 0, Math.PI * 2);
-    g.fill();
+  // Classic crisp vertical muted-ivory flannel stripes + subtle crimson trim line
+  for (let x = 0; x < 256; x += 32) {
+    g.fillStyle = 'rgba(202, 214, 238, 0.56)';
+    g.fillRect(x, 0, 8, 256);
+    g.fillStyle = 'rgba(176, 48, 66, 0.42)';
+    g.fillRect(x + 8, 0, 2.2, 256);
   }
 
-  // Tiny warm gold 4-point sparkles/stars
-  g.fillStyle = '#ffe599';
-  const stars = [[62, 34, 9], [196, 44, 10], [28, 106, 8], [148, 100, 9], [92, 194, 10], [226, 178, 8], [164, 236, 7]];
-  for (const [sx, sy, sr] of stars) {
-    g.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4;
-      const r = i % 2 === 0 ? sr : sr * 0.34;
-      const x = sx + Math.cos(a) * r;
-      const y = sy + Math.sin(a) * r;
-      if (i === 0) g.moveTo(x, y);
-      else g.lineTo(x, y);
-    }
-    g.closePath();
-    g.fill();
-  }
-
-  // Cute miniature crescent moons
-  const drawMoon = (mx, my, r) => {
-    g.save();
-    g.translate(mx, my);
-    g.rotate(-0.35);
-    g.fillStyle = '#fff3c4';
-    g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill();
-    g.fillStyle = baseHex;
-    g.beginPath(); g.arc(r * 0.42, -r * 0.25, r * 0.85, 0, Math.PI * 2); g.fill();
-    g.restore();
-  };
-  drawMoon(122, 42, 9);
-  drawMoon(214, 122, 9);
-  drawMoon(54, 176, 8);
+  g.fillStyle = 'rgba(255,255,255,0.04)';
+  for (let y = 0; y < 256; y += 5) g.fillRect(0, y, 256, 1.5);
 
   return texFromCanvas(c, 1, 1);
 }
@@ -706,7 +670,7 @@ export function makeMiniHeartMaterial(color = '#ff4b72') {
   return new THREE.SpriteMaterial({ map: t, transparent: true, depthTest: false });
 }
 
-export function makeHeartGeometry(depth = 0.28) {
+export function makeHeartGeometry(depth = 0.16) {
   const s = new THREE.Shape();
   s.moveTo(0, -0.55);
   s.bezierCurveTo(-0.72, -0.05, -0.76, 0.58, -0.34, 0.62);
@@ -716,12 +680,24 @@ export function makeHeartGeometry(depth = 0.28) {
   const geo = new THREE.ExtrudeGeometry(s, {
     depth,
     bevelEnabled: true,
-    bevelSegments: 8,
-    steps: 2,
-    bevelSize: 0.11,
-    bevelThickness: 0.11,
-    curveSegments: 24,
+    bevelSegments: 12,
+    steps: 4,
+    bevelSize: 0.13,
+    bevelThickness: 0.14,
+    curveSegments: 32,
   });
   geo.center();
+  // Smooth volumetric puff along front/back center so the heart feels sculptural and jewel-rounded instead of flat
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const r = Math.hypot(x * 1.05, (y - 0.08) * 1.15);
+    const swell = Math.max(0, 1 - Math.min(1, r / 0.68));
+    const factor = 1 + Math.pow(swell, 1.35) * 0.55;
+    pos.setZ(i, z * factor);
+  }
+  geo.computeVertexNormals();
   return geo;
 }
