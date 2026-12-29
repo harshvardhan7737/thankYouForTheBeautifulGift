@@ -565,7 +565,6 @@ async function start() {
   let heartCaughtCb = null;
   let heartDodges = 0;
   let heartTapGuard = 0;
-  let chaseAnyTap = false;
 
   function alive(id) { return id === runId; }
 
@@ -822,8 +821,8 @@ async function start() {
     const sy = (-p.y * 0.5 + 0.5) * window.innerHeight;
     const dist = Math.hypot(tx - sx, ty - sy);
 
-    const anyMode = chaseAnyTap;
-    if (anyMode || dist <= 105) {
+    const anyMode = catchPillEl.classList.contains('hidden');
+    if (anyMode || dist <= 96) {
       heartTapGuard = performance.now() + 340;
       if (!anyMode && heartDodges < 2) {
         heartDodges++;
@@ -839,6 +838,7 @@ async function start() {
         vibrate(14);
         props.spawnSparkles(props.heart.position, 14, 0.85, '#ff9ec2');
         setCaption(heartDodges === 1 ? 'Hey, quit running laps and come back here!' : 'Too quick! Grab it already!');
+        motionAnimate(catchPillEl, { scale: [1, 1.12, 1] }, { type: 'spring', stiffness: 480, damping: 18 });
       } else {
         chasing = false;
         props.heartTargetRing.material.opacity = 0;
@@ -877,7 +877,6 @@ async function start() {
     tearing = false;
     cryingShake = false;
     chasing = false;
-    chaseAnyTap = false;
     heartCaughtCb = null;
     heartDodges = 0;
 
@@ -1204,7 +1203,7 @@ async function start() {
     char.setTilt('zero');
     face.setMood('happy');
     setCaption('');
-    await waitTap('', id);
+    await waitTap('Tap to help me unwrap this', id);
     if (!alive(id)) return;
 
     // THE LETTER
@@ -1367,8 +1366,13 @@ async function start() {
     audio.sfx.sniff();
     let ballIdx = 0;
     const honkDurs = [0.85, 0.85, 1.1];
+    const dragPrompts = [
+      'Pass a tissue up here ↑',
+      'Still dusty, pass one more ↑',
+      'Last tissue, strictly for the dust ↑',
+    ];
     for (let h = 0; h < 3; h++) {
-      const usedDrag = await waitTissueDrag('', id);
+      const usedDrag = await waitTissueDrag(dragPrompts[h], id);
       if (!alive(id)) return;
       props.tissueBox.scale.setScalar(1.0);
 
@@ -1480,7 +1484,7 @@ async function start() {
     await wait(420, id);
     if (!alive(id)) return;
 
-    await waitTap('', id);
+    await waitTap('Slide open the little door', id);
     if (!alive(id)) return;
 
     audio.sfx.creak();
@@ -1518,7 +1522,7 @@ async function start() {
 
     // 1. Chai
     if (!(await pullOut(props.chai, 'First up, hot kadak chai. Strong, warm, and genuinely elite, kind of reminded me of you.', 1.0))) return;
-    await waitTap('', id);
+    await waitTap('Take it, there is more', id);
     if (!alive(id)) return;
     char.playClip('idle', 0.3);
     moveObj(props.chai, presentPos, new THREE.Vector3(0.15 - 0.44, FLOOR_Y + 0.02, 1.0 + 0.42), 0.7, 0.35, id);
@@ -1526,7 +1530,7 @@ async function start() {
     // 2. Flower tilted slightly forward, then placed upright inside bud vase!
     props.flower.rotation.set(0.24, 0, 0);
     if (!(await pullOut(props.flower, 'Picked you a flower because you genuinely brighten up every room you walk into.', 1.0))) return;
-    await waitTap('', id);
+    await waitTap('Hold on, check what else is inside', id);
     if (!alive(id)) return;
     char.playClip('idle', 0.3);
     const vasePos = new THREE.Vector3(0.15 + 0.44, FLOOR_Y, 1.0 + 0.45);
@@ -1599,13 +1603,14 @@ async function start() {
 
     face.setMood('nervous');
     setCaption('HOLD ON, MY HEART JUST GOT EXCITED AND TOOK OFF!');
-    catchPillEl.classList.add('hidden');
+    catchPillEl.textContent = 'Tap to catch it before it runs another lap!';
+    catchPillEl.classList.remove('hidden');
+    motionAnimate(catchPillEl, { opacity: [0, 1], y: [18, 0], scale: [0.9, 1] }, { type: 'spring', stiffness: 360, damping: 22 });
     tapLabelEl.textContent = '';
     const promptEl = tapLayer.querySelector('.tap-prompt');
     if (promptEl) promptEl.classList.add('hidden');
     tapLayer.classList.remove('hidden');
     chasing = true;
-    chaseAnyTap = false;
     chaseTime = 0;
     chasePos.copy(props.heart.position);
     chaseVel.set(1.4, 0.6, 0);
@@ -1614,9 +1619,12 @@ async function start() {
     heartDodges = 0;
     heartTapGuard = performance.now() + 280;
 
-    const fallbackTimer = gsap.delayedCall(5.0, () => {
+    const fallbackTimer = gsap.delayedCall(9.0, () => {
       if (!chasing || !alive(id)) return;
-      chaseAnyTap = true;
+      catchPillEl.classList.add('hidden');
+      tapLabelEl.textContent = 'Tap anywhere to catch it';
+      const pEl = tapLayer.querySelector('.tap-prompt');
+      if (pEl) pEl.classList.remove('hidden');
     });
     trackTween(fallbackTimer);
 
@@ -1682,7 +1690,7 @@ async function start() {
 
     await wait(480, id);
     if (!alive(id)) return;
-    await waitTap('', id);
+    await waitTap('Tap to open my heart', id);
     if (!alive(id)) return;
 
     // Finale: heart flies toward camera spinning, warm glow -> Reply Card!
