@@ -9,5 +9,6 @@ tools/faces.json
 tools/check-*.png
 .playwright-mcp/
 .vercel/
+messages/
 
 .vercel

@@ -467,7 +467,7 @@ html, body {
   -webkit-overflow-scrolling: touch;
   border-radius: 22px;
   color: #2f1f14;
-  font-family: 'IM Fell English', Georgia, serif;
+  font-family: 'IM Fell English', Georgia, 'Nirmala UI', 'Kohinoor Devanagari', serif;
   scrollbar-width: thin;
   scrollbar-color: rgba(166, 120, 70, 0.4) transparent;
 }
@@ -632,7 +632,7 @@ html, body {
 }
 
 #reply-body {
-  font-family: 'Caveat', cursive;
+  font-family: 'Caveat', 'Nirmala UI', 'Kohinoor Devanagari', cursive;
   font-size: clamp(23px, 6.2vw, 27px);
   line-height: 1.32;
   color: #3f222a;
