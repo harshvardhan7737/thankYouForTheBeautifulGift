@@ -662,9 +662,11 @@ async function start() {
 
       const openedAt = performance.now();
       let dragging = false;
+      let activePointerId = null;
       let startX = 0, startY = 0;
       const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -1.45);
       const hitPt = new THREE.Vector3();
+      const noseScreen = new THREE.Vector3();
 
       const finish = (usedDrag) => {
         cleanup();
@@ -673,19 +675,7 @@ async function start() {
         resolve(usedDrag);
       };
 
-      const onDown = (ev) => {
-        if (!alive(id) || performance.now() - openedAt < 300) return;
-        dragging = true;
-        startX = ev.clientX;
-        startY = ev.clientY;
-        props.flyingTissue.visible = true;
-        props.flyingTissue.scale.setScalar(0.9);
-        props.flyingTissue.position.set(-0.62, FLOOR_Y + 0.34, 1.45);
-        audio.sfx.rustle();
-      };
-
-      const onMove = (ev) => {
-        if (!dragging || !alive(id)) return;
+      const updateTissueToPointer = (ev) => {
         const noseW = char.getNoseWorldPos();
         dragPlane.constant = -noseW.z;
         ndc.set((ev.clientX / window.innerWidth) * 2 - 1, -(ev.clientY / window.innerHeight) * 2 + 1);
@@ -693,23 +683,55 @@ async function start() {
         if (raycaster.ray.intersectPlane(dragPlane, hitPt)) {
           props.flyingTissue.position.set(
             clamp(hitPt.x, -1.0, 1.0),
-            clamp(hitPt.y, FLOOR_Y + 0.15, 2.0),
-            noseW.z + 0.04
+            clamp(hitPt.y, FLOOR_Y + 0.14, 2.15),
+            noseW.z + 0.06
           );
-          props.flyingTissue.scale.setScalar(1.08);
+          props.flyingTissue.scale.setScalar(1.12);
           props.flyingTissue.rotation.z = (ev.clientX - startX) * -0.004;
-          if (props.flyingTissue.position.distanceTo(noseW) < 0.36) {
-            finish(true);
-          }
+        }
+        noseScreen.copy(noseW).project(camera);
+        const nsx = (noseScreen.x * 0.5 + 0.5) * window.innerWidth;
+        const nsy = (-noseScreen.y * 0.5 + 0.5) * window.innerHeight;
+        const dist2D = Math.hypot(ev.clientX - nsx, ev.clientY - nsy);
+        const dist3D = props.flyingTissue.position.distanceTo(noseW);
+        return dist3D < 0.56 || dist2D < 92 || (startY - ev.clientY) > 135;
+      };
+
+      const onDown = (ev) => {
+        if (!alive(id) || performance.now() - openedAt < 300) return;
+        if (ev.cancelable) ev.preventDefault();
+        dragging = true;
+        activePointerId = ev.pointerId;
+        try { tapLayer.setPointerCapture(ev.pointerId); } catch {}
+        startX = ev.clientX;
+        startY = ev.clientY;
+        props.flyingTissue.visible = true;
+        props.flyingTissue.scale.setScalar(1.0);
+        props.flyingTissue.position.set(-0.62, FLOOR_Y + 0.34, 1.45);
+        updateTissueToPointer(ev);
+        audio.sfx.rustle();
+      };
+
+      const onMove = (ev) => {
+        if (!dragging || !alive(id)) return;
+        if (activePointerId !== null && ev.pointerId !== activePointerId) return;
+        if (ev.cancelable) ev.preventDefault();
+        if (updateTissueToPointer(ev)) {
+          dragging = false;
+          finish(true);
         }
       };
 
       const onUp = (ev) => {
         if (!dragging || !alive(id)) return;
+        if (activePointerId !== null && ev.pointerId !== activePointerId) return;
         dragging = false;
+        try { tapLayer.releasePointerCapture(ev.pointerId); } catch {}
         const moved = Math.hypot(ev.clientX - startX, ev.clientY - startY);
-        const noseW = char.getNoseWorldPos();
-        if (moved < 18 || ev.clientY < startY - 45 || props.flyingTissue.position.distanceTo(noseW) < 0.65) {
+        const upDelta = startY - ev.clientY;
+        if (upDelta > 38 || updateTissueToPointer(ev)) {
+          finish(true);
+        } else if (moved < 18) {
           showRipple(ev.clientX, ev.clientY);
           finish(false);
         } else {
@@ -721,11 +743,13 @@ async function start() {
         tapLayer.removeEventListener('pointerdown', onDown);
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
       }
 
-      tapLayer.addEventListener('pointerdown', onDown);
-      window.addEventListener('pointermove', onMove);
+      tapLayer.addEventListener('pointerdown', onDown, { passive: false });
+      window.addEventListener('pointermove', onMove, { passive: false });
       window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
     });
   }
 
