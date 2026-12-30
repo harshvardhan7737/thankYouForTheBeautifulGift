@@ -315,6 +315,7 @@ async function start() {
   }
 
   const audio = createAudio();
+  gsap.ticker.lagSmoothing(0);
 
   let renderer, composer, bloomPass, gradePass, scene, camera, models, face, char, room, props;
   let maxPR = Math.min(window.devicePixelRatio || 1, 2);
@@ -388,7 +389,7 @@ async function start() {
 
     const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
       type: THREE.HalfFloatType,
-      samples: 4,
+      samples: 2,
     });
     composer = new EffectComposer(renderer, rt);
     composer.setPixelRatio(maxPR);
@@ -575,10 +576,10 @@ async function start() {
 
   function wait(ms, id) {
     return new Promise((resolve) => {
-      const delayed = gsap.delayedCall(ms / 1000, () => {
+      const tid = setTimeout(() => {
         if (alive(id)) resolve(true);
-      });
-      trackTween(delayed);
+      }, ms);
+      trackTween({ kill: () => clearTimeout(tid) });
     });
   }
 
@@ -1775,11 +1776,14 @@ async function start() {
     timer.update();
     const rawDt = Math.max(0.001, timer.getDelta());
 
-    if (rawDt > 0.045) {
-      slowFrames++;
-      if (slowFrames > 45 && maxPR > 1) {
-        maxPR = Math.max(1, maxPR - 0.5);
+    if (rawDt > 0.065) {
+      slowFrames += rawDt > 0.14 ? 3 : 1;
+      if (slowFrames >= 8 && maxPR > 1) {
+        maxPR = 1;
         resize();
+        slowFrames = 8;
+      } else if (slowFrames >= 14 && composer) {
+        composer = null;
         slowFrames = 0;
       }
     } else {
