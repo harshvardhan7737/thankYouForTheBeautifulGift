@@ -90,28 +90,28 @@ const HAIR_DARK = [0.10, 0.09, 0.12];
 // ---------- RIGGED CONTINUOUS CHARACTER BODY (A-Pose SkinnedMesh) ----------
 // Local coordinates relative to HIP_STAND_Y = 0.55 (so floor sits at y = -0.577)
 export const BODY_BONES = [
-  { name: 'Hips',      parent: -1, pos: [0, 0.0, 0] },
-  { name: 'Spine',     parent: 0,  pos: [0, 0.14, 0] },
-  { name: 'Chest',     parent: 1,  pos: [0, 0.18, 0] },
-  { name: 'Neck',      parent: 2,  pos: [0, 0.18, 0] },
+  { name: 'Hips', parent: -1, pos: [0, 0.0, 0] },
+  { name: 'Spine', parent: 0, pos: [0, 0.14, 0] },
+  { name: 'Chest', parent: 1, pos: [0, 0.18, 0] },
+  { name: 'Neck', parent: 2, pos: [0, 0.18, 0] },
   // Left Arm (screen right +x) -> total world reach ~0.48
-  { name: 'ShoulderL', parent: 2,  pos: [0.10, 0.10, 0] },
-  { name: 'UpperArmL', parent: 4,  pos: [0.10, -0.01, 0] },
-  { name: 'ForeArmL',  parent: 5,  pos: [0.21, -0.14, 0.015] },
-  { name: 'HandL',     parent: 6,  pos: [0.18, -0.13, 0.015] },
+  { name: 'ShoulderL', parent: 2, pos: [0.10, 0.10, 0] },
+  { name: 'UpperArmL', parent: 4, pos: [0.10, -0.01, 0] },
+  { name: 'ForeArmL', parent: 5, pos: [0.21, -0.14, 0.015] },
+  { name: 'HandL', parent: 6, pos: [0.18, -0.13, 0.015] },
   // Right Arm (screen left -x)
-  { name: 'ShoulderR', parent: 2,  pos: [-0.10, 0.10, 0] },
-  { name: 'UpperArmR', parent: 8,  pos: [-0.10, -0.01, 0] },
-  { name: 'ForeArmR',  parent: 9,  pos: [-0.21, -0.14, 0.015] },
-  { name: 'HandR',     parent: 10, pos: [-0.18, -0.13, 0.015] },
+  { name: 'ShoulderR', parent: 2, pos: [-0.10, 0.10, 0] },
+  { name: 'UpperArmR', parent: 8, pos: [-0.10, -0.01, 0] },
+  { name: 'ForeArmR', parent: 9, pos: [-0.21, -0.14, 0.015] },
+  { name: 'HandR', parent: 10, pos: [-0.18, -0.13, 0.015] },
   // Left Leg (+x)
-  { name: 'ThighL',    parent: 0,  pos: [0.112, -0.02, 0] },
-  { name: 'ShinL',     parent: 12, pos: [0, -0.25, 0.006] },
-  { name: 'FootL',     parent: 13, pos: [0, -0.24, 0] },
+  { name: 'ThighL', parent: 0, pos: [0.112, -0.02, 0] },
+  { name: 'ShinL', parent: 12, pos: [0, -0.25, 0.006] },
+  { name: 'FootL', parent: 13, pos: [0, -0.24, 0] },
   // Right Leg (-x)
-  { name: 'ThighR',    parent: 0,  pos: [-0.112, -0.02, 0] },
-  { name: 'ShinR',     parent: 15, pos: [0, -0.25, 0.006] },
-  { name: 'FootR',     parent: 16, pos: [0, -0.24, 0] },
+  { name: 'ThighR', parent: 0, pos: [-0.112, -0.02, 0] },
+  { name: 'ShinR', parent: 15, pos: [0, -0.25, 0.006] },
+  { name: 'FootR', parent: 16, pos: [0, -0.24, 0] },
 ];
 
 export function bodySDF(x, y, z) {
@@ -270,8 +270,8 @@ function pickTop4(weights) {
 // ---------- RIGGED NIGHT CAP (3-bone floppy spring tail!) ----------
 export const CAP_BONES = [
   { name: 'CapBase', parent: -1, pos: [0, 0.08, -0.01] },
-  { name: 'CapMid',  parent: 0,  pos: [-0.14, 0.28, -0.05] },
-  { name: 'CapTip',  parent: 1,  pos: [-0.23, -0.10, -0.08] },
+  { name: 'CapMid', parent: 0, pos: [-0.14, 0.28, -0.05] },
+  { name: 'CapTip', parent: 1, pos: [-0.23, -0.10, -0.08] },
 ];
 
 const CAP_TAIL_PTS = [

@@ -603,6 +603,7 @@ html, body {
   max-height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   padding: 24px 22px 26px;
   border-radius: 26px;
   background: linear-gradient(175deg, #fffaf1 0%, #f6ebdc 100%);
@@ -611,9 +612,14 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: 16px;
   text-align: center;
+}
+
+.reply-card::before,
+.reply-card::after {
+  content: '';
+  flex: 1 0 0px;
 }
 
 @media (max-width: 560px) {
@@ -626,7 +632,6 @@ html, body {
     max-height: 100dvh;
     border-radius: 0;
     padding: calc(28px + var(--safe-top)) 24px calc(28px + var(--safe-bot));
-    justify-content: center;
     gap: 18px;
   }
 }
